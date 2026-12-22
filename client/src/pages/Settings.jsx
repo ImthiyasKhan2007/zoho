@@ -28,10 +28,17 @@ function Settings() {
     const [theme, setThemeState] = useState(getTheme());
 
     useEffect(() => {
-        api.get("/auth/me").then((res) => {
-            setEmailNotifications(res.data.user.emailNotifications ?? true);
-        });
-    }, []);
+        const token = localStorage.getItem("token");
+        if (!token) {
+            navigate("/login");
+            return;
+        }
+        api.get("/auth/me")
+            .then((res) => {
+                setEmailNotifications(res.data.user.emailNotifications ?? true);
+            })
+            .catch(() => {});
+    }, [navigate]);
 
     const handleUpdateProfile = async (e) => {
         e.preventDefault();
@@ -244,6 +251,49 @@ function Settings() {
                         }}
                     >
                         ☀️ Light
+                    </button>
+                </div>
+            </div>
+
+            <h2 style={{ fontSize: "16px", marginBottom: "14px" }}>Public Status Page</h2>
+            <div
+                style={{
+                    background: "var(--surface)",
+                    border: "1px solid var(--border)",
+                    borderRadius: "var(--radius)",
+                    padding: "20px",
+                    marginBottom: "32px",
+                    maxWidth: "520px",
+                }}
+            >
+                <div style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "10px" }}>
+                    Share this read-only page with users for any monitor marked <strong>Public</strong>.
+                </div>
+                <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                    <input
+                        type="text"
+                        readOnly
+                        value={`${window.location.origin}/status/${user.id || user._id || ""}`}
+                        style={{ ...inputStyle, flex: 1, fontSize: "12px", fontFamily: "JetBrains Mono, monospace" }}
+                    />
+                    <button
+                        type="button"
+                        onClick={() => {
+                            navigator.clipboard?.writeText(`${window.location.origin}/status/${user.id || user._id || ""}`);
+                            showToast("Status page URL copied!");
+                        }}
+                        style={{
+                            background: "var(--accent)",
+                            color: "#fff",
+                            border: "none",
+                            borderRadius: "var(--radius)",
+                            padding: "9px 14px",
+                            fontSize: "12px",
+                            fontWeight: 600,
+                            whiteSpace: "nowrap",
+                        }}
+                    >
+                        Copy URL
                     </button>
                 </div>
             </div>

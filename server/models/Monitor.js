@@ -24,7 +24,14 @@ const monitorSchema = new mongoose.Schema(
         },
         interval: {
             type: Number,
-            default: 60,
+            default: 5,
+            min: 1,
+        },
+        timeout: {
+            type: Number,
+            default: 10,
+            min: 2,
+            max: 60,
         },
         status: {
             type: String,
@@ -34,6 +41,18 @@ const monitorSchema = new mongoose.Schema(
         lastChecked: {
             type: Date,
             default: null,
+        },
+        lastStatusCode: {
+            type: Number,
+            default: null,
+        },
+        lastResponseTime: {
+            type: Number,
+            default: null,
+        },
+        lastError: {
+            type: String,
+            default: "",
         },
         isActive: {
             type: Boolean,
@@ -45,7 +64,7 @@ const monitorSchema = new mongoose.Schema(
         },
         method: {
             type: String,
-            enum: ["GET", "POST", "PUT", "DELETE", "PATCH"],
+            enum: ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"],
             default: "GET",
         },
         headers: {
@@ -59,11 +78,25 @@ const monitorSchema = new mongoose.Schema(
         },
         expectedStatusCode: {
             type: Number,
-            default: 200,
+            default: null,
+        },
+        keyword: {
+            type: String,
+            default: "",
+            trim: true,
+        },
+        tags: {
+            type: [String],
+            default: [],
+        },
+        notes: {
+            type: String,
+            default: "",
         },
         alertThreshold: {
             type: Number,
             default: 1,
+            min: 1,
         },
         consecutiveDownCount: {
             type: Number,
@@ -81,6 +114,5 @@ const monitorSchema = new mongoose.Schema(
     },
     { timestamps: true }
 );
-
 
 module.exports = mongoose.model("Monitor", monitorSchema);

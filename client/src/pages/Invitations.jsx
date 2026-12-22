@@ -1,125 +1,93 @@
-import { useEffect, useState } from "react";
-
+import { useEffect, useState, useCallback } from "react";
 import AppShell from "../components/AppShell";
-
-import {
-    getMyInvitations,
-    acceptInvitation,
-} from "../api/teamApi";
-
+import { getMyInvitations, acceptInvitation } from "../api/teamApi";
 import { useTeam } from "../context/TeamContext";
+import { useToast } from "../components/Toast";
+import { getFriendlyApiError } from "../api/axios";
 
 function Invitations() {
-    const [invitations, setInvitations] =
-        useState([]);
+    const [invitations, setInvitations] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const { reloadTeams } = useTeam();
+    const showToast = useToast();
 
-    const {
-        reloadTeams,
-    } = useTeam();
-
-    const loadInvitations = async () => {
+    const loadInvitations = useCallback(async () => {
         try {
-            const data =
-                await getMyInvitations();
-
-            setInvitations(data);
-        } catch (error) {
-            console.error(error);
+            const data = await getMyInvitations();
+            setInvitations(Array.isArray(data) ? data : []);
+        } catch (err) {
+            showToast(getFriendlyApiError(err, "Failed to load invitations"), "error");
+        } finally {
+            setLoading(false);
         }
-    };
+    }, [showToast]);
 
     useEffect(() => {
         loadInvitations();
-    }, []);
+    }, [loadInvitations]);
 
     const handleAccept = async (token) => {
         try {
             await acceptInvitation(token);
-
-            alert(
-                "Invitation accepted successfully"
-            );
-
+            showToast("Invitation accepted!");
             await reloadTeams();
-
             loadInvitations();
-        } catch (error) {
-            alert(
-                error.response?.data?.message ||
-                "Failed to accept invitation"
-            );
+        } catch (err) {
+            showToast(getFriendlyApiError(err, "Failed to accept invitation"), "error");
         }
     };
 
     return (
-        <AppShell>
-            <div
-                style={{
-                    padding: "30px",
-                }}
-            >
-                <h1>
-                    Team Invitations
-                </h1>
-
-                {invitations.length === 0 && (
-                    <p>
-                        No pending invitations.
-                    </p>
-                )}
-
-                {invitations.map(
-                    (invitation) => (
+        <AppShell title="Invitations" subtitle="Pending team invitations">
+            {loading ? (
+                <p style={{ color: "var(--text-secondary)" }}>Loading invitations…</p>
+            ) : invitations.length === 0 ? (
+                <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "48px 20px", textAlign: "center", color: "var(--text-muted)" }}>
+                    No pending invitations.
+                </div>
+            ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                    {invitations.map((invitation) => (
                         <div
-                            key={
-                                invitation._id
-                            }
+                            key={invitation._id}
                             style={{
+                                background: "var(--surface)",
+                                border: "1px solid var(--border)",
+                                borderRadius: "var(--radius)",
                                 padding: "20px",
-                                border: "1px solid #ddd",
-                                marginBottom:
-                                    "15px",
-                                borderRadius:
-                                    "10px",
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                flexWrap: "wrap",
+                                gap: "12px",
                             }}
                         >
-                            <h3>
-                                {
-                                    invitation
-                                        .team
-                                        .name
-                                }
-                            </h3>
-
-                            <p>
-                                Invited by:{" "}
-                                {
-                                    invitation
-                                        .invitedBy
-                                        ?.name
-                                }
-                            </p>
-
-                            <p>
-                                Role:{" "}
-                                {
-                                    invitation.role
-                                }
-                            </p>
-
+                            <div>
+                                <h3 style={{ fontSize: "16px", marginBottom: "6px" }}>{invitation.team?.name}</h3>
+                                <div style={{ fontSize: "13px", color: "var(--text-secondary)" }}>
+                                    Invited by <strong>{invitation.invitedBy?.name || "Team Admin"}</strong> · Role:{" "}
+                                    <span style={{ color: "var(--accent)", textTransform: "capitalize" }}>{invitation.role}</span>
+                                </div>
+                            </div>
                             <button
-                                onClick={() =>
-                                    handleAccept(
-                                        invitation.token
-                                    )
-                                }
+                                type="button"
+                                onClick={() => handleAccept(invitation.token)}
+                                style={{
+                                    background: "var(--accent)",
+                                    color: "#fff",
+                                    border: "none",
+                                    borderRadius: "var(--radius-sm)",
+                                    padding: "9px 18px",
+                                    fontWeight: 600,
+                                    fontSize: "13px",
+                                }}
                             >
-                                Accept
+                                Accept invite
                             </button>
                         </div>
-                    )
-                )}
-            </div>
+                    ))}
+                </div>
+            )}
         </AppShell>
     );
 }

@@ -39,8 +39,27 @@ function Logs() {
             navigate("/login");
             return;
         }
-        fetchLogs();
+        const timer = window.setTimeout(() => {
+            fetchLogs();
+        }, 250);
+        return () => window.clearTimeout(timer);
     }, [search, levelFilter]);
+
+    const handleExportCsv = () => {
+        const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+        const rows = [["Timestamp", "Level", "Source", "Message"]];
+        logs.forEach((l) => rows.push([new Date(l.createdAt).toISOString(), l.level, l.source, l.message]));
+        const blob = new Blob([rows.map((r) => r.map(esc).join(",")).join("\n")], { type: "text/csv;charset=utf-8;" });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.setAttribute("download", "monitorx_logs.csv");
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+        showToast("Logs exported to CSV");
+    };
 
     const handleManualRefresh = async () => {
         setRefreshing(true);
@@ -154,6 +173,20 @@ function Logs() {
                     <option value="warning">Warning</option>
                     <option value="error">Error</option>
                 </select>
+                <button
+                    onClick={handleExportCsv}
+                    disabled={logs.length === 0}
+                    style={{
+                        background: "transparent",
+                        border: "1px solid var(--border)",
+                        color: "var(--text-secondary)",
+                        borderRadius: "var(--radius)",
+                        padding: "9px 14px",
+                        fontSize: "13px",
+                    }}
+                >
+                    ↓ CSV
+                </button>
                 <button
                     onClick={handleClearAll}
                     style={{

@@ -7,14 +7,15 @@ import { useToast } from "../components/Toast";
 function Incidents() {
     const [incidents, setIncidents] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [range, setRange] = useState("24h");
     const navigate = useNavigate();
     const showToast = useToast();
     const [refreshing, setRefreshing] = useState(false);
 
     const fetchIncidents = async () => {
         try {
-            const response = await api.get("/monitors/incidents/all");
-            setIncidents(response.data.incidents);
+            const response = await api.get("/monitors/incidents/all", { params: { range } });
+            setIncidents(response.data.incidents || []);
         } catch {
             showToast("Failed to load incidents", "error");
         } finally {
@@ -34,15 +35,37 @@ function Incidents() {
             return;
         }
         fetchIncidents();
-        const poll = setInterval(fetchIncidents, 30000);
-        return () => clearInterval(poll);
-    }, []);
+        const poll = window.setInterval(fetchIncidents, 30000);
+        return () => window.clearInterval(poll);
+    }, [range]);
 
     return (
-        <AppShell title="Incidents" onRefresh={handleManualRefresh} refreshing={refreshing}>
-            <p style={{ color: "var(--text-secondary)", fontSize: "13px", marginBottom: "20px" }}>
-                All downtime events across your monitors in the last 24 hours.
-            </p>
+        <AppShell title="Incidents" subtitle="Track downtime events across your monitors" onRefresh={handleManualRefresh} refreshing={refreshing}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "10px", marginBottom: "20px" }}>
+                <p style={{ color: "var(--text-secondary)", fontSize: "13px", margin: 0 }}>
+                    All downtime events across your monitors in the last {range}.
+                </p>
+                <div style={{ display: "flex", gap: "6px" }}>
+                    {["24h", "7d", "30d"].map((r) => (
+                        <button
+                            key={r}
+                            type="button"
+                            onClick={() => setRange(r)}
+                            style={{
+                                padding: "6px 12px",
+                                borderRadius: "20px",
+                                border: range === r ? "1px solid var(--accent)" : "1px solid var(--border)",
+                                background: range === r ? "var(--accent)" : "var(--surface)",
+                                color: range === r ? "#fff" : "var(--text-secondary)",
+                                fontSize: "12px",
+                                fontWeight: 600,
+                            }}
+                        >
+                            {r}
+                        </button>
+                    ))}
+                </div>
+            </div>
 
             {loading ? (
                 <p style={{ color: "var(--text-secondary)" }}>Loading…</p>

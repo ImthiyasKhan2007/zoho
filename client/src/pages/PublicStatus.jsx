@@ -1,29 +1,39 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useParams } from "react-router-dom";
-import axios from "axios";
+import api from "../api/axios";
 import Logo from "../components/Logo";
+import { getTheme, setTheme } from "../utils/theme";
 
 function PublicStatus() {
     const { userId } = useParams();
     const [monitors, setMonitors] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
+    const [lastUpdated, setLastUpdated] = useState(null);
+    const [theme, setThemeState] = useState(getTheme());
 
-    useEffect(() => {
-        axios
-            .get(`http://localhost:5000/api/monitors/public/${userId}`)
-            .then((res) => setMonitors(res.data.monitors))
+    const fetchStatus = useCallback(() => {
+        api.get(`/monitors/public/${userId}`)
+            .then((res) => {
+                setMonitors(res.data.monitors || []);
+                setError(false);
+                setLastUpdated(new Date());
+            })
             .catch(() => setError(true))
             .finally(() => setLoading(false));
-
-        const poll = setInterval(() => {
-            axios
-                .get(`http://localhost:5000/api/monitors/public/${userId}`)
-                .then((res) => setMonitors(res.data.monitors))
-                .catch(() => { });
-        }, 30000);
-        return () => clearInterval(poll);
     }, [userId]);
+
+    useEffect(() => {
+        fetchStatus();
+        const poll = window.setInterval(fetchStatus, 30000);
+        return () => window.clearInterval(poll);
+    }, [fetchStatus]);
+
+    const toggleTheme = () => {
+        const next = theme === "dark" ? "light" : "dark";
+        setTheme(next);
+        setThemeState(next);
+    };
 
     const statusStyles = {
         up: { color: "var(--up)", background: "var(--up-bg)" },
@@ -34,18 +44,39 @@ function PublicStatus() {
     const allUp = monitors.length > 0 && monitors.every((m) => m.status === "up");
 
     return (
-        <div style={{ minHeight: "100vh", background: "var(--bg)", padding: "60px 20px" }}>
-            <div style={{ maxWidth: "600px", margin: "0 auto" }}>
-                <div style={{ marginBottom: "32px" }}>
+        <div style={{ minHeight: "100vh", background: "var(--bg)", padding: "56px 20px" }}>
+            <div style={{ maxWidth: "660px", margin: "0 auto" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "30px" }}>
                     <Logo size={28} textSize={18} />
+                    <div style={{ display: "flex", gap: "8px" }}>
+                        <button
+                            type="button"
+                            onClick={fetchStatus}
+                            style={{ background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text-secondary)", borderRadius: "8px", padding: "6px 12px", fontSize: "12px" }}
+                        >
+                            ↻ Refresh
+                        </button>
+                        <button
+                            type="button"
+                            onClick={toggleTheme}
+                            aria-label="Toggle theme"
+                            style={{ background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text-secondary)", borderRadius: "8px", width: "32px", height: "32px", fontSize: "14px" }}
+                        >
+                            {theme === "dark" ? "☀" : "🌙"}
+                        </button>
+                    </div>
                 </div>
 
                 {loading ? (
-                    <p style={{ color: "var(--text-secondary)" }}>Loading…</p>
+                    <p style={{ color: "var(--text-secondary)" }}>Loading service status…</p>
                 ) : error ? (
-                    <p style={{ color: "var(--down)" }}>Could not load status page.</p>
+                    <div style={{ background: "var(--down-bg)", border: "1px solid var(--down)", borderRadius: "var(--radius)", padding: "16px 20px", color: "var(--down)" }}>
+                        Could not load status page. The backend API may be unavailable.
+                    </div>
                 ) : monitors.length === 0 ? (
-                    <p style={{ color: "var(--text-muted)" }}>No public monitors to show.</p>
+                    <div style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: "var(--radius)", padding: "40px 20px", textAlign: "center", color: "var(--text-muted)" }}>
+                        No public monitors configured yet.
+                    </div>
                 ) : (
                     <>
                         <div
@@ -54,12 +85,20 @@ function PublicStatus() {
                                 border: `1px solid ${allUp ? "var(--up)" : "var(--down)"}`,
                                 borderRadius: "var(--radius)",
                                 padding: "16px 20px",
-                                marginBottom: "24px",
+                                marginBottom: "22px",
                                 color: allUp ? "var(--up)" : "var(--down)",
-                                fontWeight: 500,
+                                fontWeight: 600,
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                flexWrap: "wrap",
+                                gap: "8px",
                             }}
                         >
-                            {allUp ? "✓ All systems operational" : "⚠ Some systems are experiencing issues"}
+                            <span>{allUp ? "✓ All systems operational" : "⚠ Some systems are experiencing issues"}</span>
+                            <span style={{ fontSize: "12px", opacity: 0.85 }}>
+                                {monitors.filter((m) => m.status === "up").length}/{monitors.length} up
+                            </span>
                         </div>
 
                         <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
@@ -74,17 +113,24 @@ function PublicStatus() {
                                         display: "flex",
                                         justifyContent: "space-between",
                                         alignItems: "center",
+                                        gap: "12px",
                                     }}
                                 >
-                                    <span style={{ fontWeight: 500 }}>{m.name}</span>
+                                    <div>
+                                        <div style={{ fontWeight: 600, fontSize: "14px" }}>{m.name}</div>
+                                        <div style={{ fontSize: "11px", color: "var(--text-muted)", marginTop: "4px", display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                                            {m.lastResponseTime != null && <span>{m.lastResponseTime} ms</span>}
+                                            {m.lastChecked && <span>Checked {new Date(m.lastChecked).toLocaleTimeString()}</span>}
+                                        </div>
+                                    </div>
                                     <span
                                         style={{
                                             fontSize: "11px",
-                                            fontWeight: 600,
-                                            padding: "3px 10px",
+                                            fontWeight: 700,
+                                            padding: "4px 10px",
                                             borderRadius: "20px",
                                             textTransform: "uppercase",
-                                            ...statusStyles[m.status],
+                                            ...(statusStyles[m.status] || statusStyles.pending),
                                         }}
                                     >
                                         {m.status}
@@ -95,8 +141,8 @@ function PublicStatus() {
                     </>
                 )}
 
-                <p style={{ marginTop: "40px", fontSize: "12px", color: "var(--text-muted)", textAlign: "center" }}>
-                    Powered by Monitor X
+                <p style={{ marginTop: "36px", fontSize: "12px", color: "var(--text-muted)", textAlign: "center" }}>
+                    {lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString()} · ` : ""}Powered by Monitor X
                 </p>
             </div>
         </div>

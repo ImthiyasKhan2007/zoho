@@ -124,10 +124,10 @@ function Servers() {
                         Run this on the machine you want to monitor. It sets the API key as an environment variable, so you don't need to edit any code:
                     </div>
                     <code style={{ display: "block", background: "var(--surface)", padding: "10px", borderRadius: "6px", fontSize: "12px", wordBreak: "break-all", color: "var(--accent)", marginBottom: "8px" }}>
-                        set MONITORX_API_KEY={newApiKey} && node agent.js
+                        set MONITORX_API_KEY={newApiKey} && set MONITORX_API_URL={import.meta.env.VITE_API_URL || "https://server-tau-black.vercel.app/api"} && node agent.js
                     </code>
                     <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                        (Windows CMD — for PowerShell use: <code>$env:MONITORX_API_KEY="{newApiKey}"; node agent.js</code>)
+                        (PowerShell: <code>$env:MONITORX_API_KEY="{newApiKey}"; $env:MONITORX_API_URL="{import.meta.env.VITE_API_URL || "https://server-tau-black.vercel.app/api"}"; node agent.js</code>)
                     </div>
                 </div>
             )}

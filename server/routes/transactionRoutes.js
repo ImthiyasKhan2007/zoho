@@ -72,5 +72,4 @@ router.delete(
     getTeam,
     deleteTransaction
 );
-console.log({ protect, getTeam, createTransaction });
-module.exports = router
+module.exports = router;

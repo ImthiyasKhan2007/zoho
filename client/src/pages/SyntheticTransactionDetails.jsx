@@ -24,6 +24,30 @@ function SyntheticTransactionDetails() {
     );
 
     const [refreshing, setRefreshing] = useState(false);
+    const [running, setRunning] = useState(false);
+
+    const handleRunNow = async () => {
+        if (!transaction?._id) return;
+        setRunning(true);
+        try {
+            const response = await api.post(`/synthetic-transactions/${transaction._id}/execute`);
+            const updated = response.data?.syntheticTransaction || response.data?.transaction;
+            if (updated) {
+                setTransaction(updated);
+            }
+            const res = response.data?.result;
+            showToast(
+                res?.success === false
+                    ? `Flow failed at ${res.failedStep || "a step"}`
+                    : `Flow passed (${res?.totalTimeMs ?? 0} ms)`,
+                res?.success === false ? "error" : "success"
+            );
+        } catch (err) {
+            showToast(err.response?.data?.message || "Failed to execute transaction", "error");
+        } finally {
+            setRunning(false);
+        }
+    };
 
     // ==========================================
     // LOAD TRANSACTION
@@ -364,6 +388,24 @@ function SyntheticTransactionDetails() {
                     >
                         {status}
                     </span>
+
+                    <button
+                        type="button"
+                        onClick={handleRunNow}
+                        disabled={running}
+                        style={{
+                            background: "var(--up)",
+                            color: "#0a0c12",
+                            border: "none",
+                            borderRadius: "var(--radius)",
+                            padding: "7px 14px",
+                            cursor: "pointer",
+                            fontWeight: 700,
+                            fontSize: "12px",
+                        }}
+                    >
+                        {running ? "Running…" : "▶ Run Now"}
+                    </button>
 
                     <button
                         type="button"

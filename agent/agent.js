@@ -1,14 +1,15 @@
 const axios = require("axios");
 const si = require("systeminformation");
 
-// 🔑 Replace this with the API key from your Server (we'll get this in the next step)
 const API_KEY = process.env.MONITORX_API_KEY;
+const BASE_URL = (process.env.MONITORX_API_URL || "https://server-tau-black.vercel.app/api").replace(/\/+$/, "");
 
 if (!API_KEY) {
-    console.error("❌ No API key provided. Run with: set MONITORX_API_KEY=your_key && node agent.js");
+    console.error("❌ No API key provided. Set MONITORX_API_KEY env var before running agent.js");
     process.exit(1);
 }
-const SERVER_URL = "http://localhost:5000/api/servers/report";
+
+const SERVER_URL = `${BASE_URL}/servers/report`;
 
 const collectAndSend = async () => {
     try {
@@ -18,11 +19,11 @@ const collectAndSend = async () => {
         const time = await si.time();
 
         const cpuUsage = Math.round(cpu.currentLoad);
-        const ramUsage = Math.round(mem.active / (1024 * 1024)); // MB
-        const ramTotal = Math.round(mem.total / (1024 * 1024)); // MB
-        const diskUsage = disk[0] ? Math.round(disk[0].used / (1024 * 1024 * 1024)) : 0; // GB
-        const diskTotal = disk[0] ? Math.round(disk[0].size / (1024 * 1024 * 1024)) : 0; // GB
-        console.log("Sending with API key:", API_KEY);
+        const ramUsage = Math.round(mem.active / (1024 * 1024));
+        const ramTotal = Math.round(mem.total / (1024 * 1024));
+        const diskUsage = disk[0] ? Math.round(disk[0].used / (1024 * 1024 * 1024)) : 0;
+        const diskTotal = disk[0] ? Math.round(disk[0].size / (1024 * 1024 * 1024)) : 0;
+
         await axios.post(SERVER_URL, {
             apiKey: API_KEY,
             cpuUsage,
@@ -39,8 +40,7 @@ const collectAndSend = async () => {
     }
 };
 
-// Send immediately, then every 30 seconds
 collectAndSend();
 setInterval(collectAndSend, 30000);
 
-console.log("🚀 Monitor X agent started. Sending stats every 30 seconds...");
+console.log(`🚀 Monitor X agent started. Reporting to ${SERVER_URL} every 30s...`);
