@@ -2,9 +2,12 @@ const mongoose = require("mongoose");
 
 let cachedPromise = null;
 
+const getMongoUri = () => process.env.MONGO_URI || process.env.MONGODB_URI;
+
 const connectDB = async () => {
-    if (!process.env.MONGO_URI) {
-        console.warn("⚠️ MONGO_URI is not configured — database features are unavailable.");
+    const uri = getMongoUri();
+    if (!uri) {
+        console.warn("⚠️ MONGO_URI / MONGODB_URI is not configured — database features are unavailable.");
         return null;
     }
 
@@ -14,7 +17,7 @@ const connectDB = async () => {
 
     if (!cachedPromise) {
         cachedPromise = mongoose
-            .connect(process.env.MONGO_URI, {
+            .connect(uri, {
                 serverSelectionTimeoutMS: 8000,
             })
             .then((conn) => {

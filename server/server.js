@@ -51,12 +51,14 @@ app.use(
 
 app.use(express.json({ limit: "2mb" }));
 
+const getMongoUri = () => process.env.MONGO_URI || process.env.MONGODB_URI;
+
 // Root & Health routes (do not require DB to answer)
 app.get("/", (req, res) => {
     res.json({
         status: "ok",
         service: "Monitor X API",
-        dbConfigured: Boolean(process.env.MONGO_URI),
+        dbConfigured: Boolean(getMongoUri()),
         dbConnected: mongoose.connection.readyState === 1,
         emailConfigured: Boolean(process.env.RESEND_API_KEY),
         timestamp: new Date().toISOString(),
@@ -64,7 +66,7 @@ app.get("/", (req, res) => {
 });
 
 app.get("/api/health", async (req, res) => {
-    if (process.env.MONGO_URI && mongoose.connection.readyState !== 1) {
+    if (getMongoUri() && mongoose.connection.readyState !== 1) {
         try {
             await connectDB();
         } catch {
@@ -84,7 +86,7 @@ app.get("/api/health", async (req, res) => {
         status: mongoose.connection.readyState === 1 ? "ok" : "degraded",
         service: "Monitor X API",
         database: dbState,
-        dbConfigured: Boolean(process.env.MONGO_URI),
+        dbConfigured: Boolean(getMongoUri()),
         authConfigured: Boolean(process.env.JWT_SECRET),
         emailConfigured: Boolean(process.env.RESEND_API_KEY),
         uptimeSeconds: Math.round(process.uptime()),
@@ -94,10 +96,10 @@ app.get("/api/health", async (req, res) => {
 
 // Ensure MongoDB connection is ready for all /api routes
 app.use("/api", async (req, res, next) => {
-    if (!process.env.MONGO_URI) {
+    if (!getMongoUri()) {
         return res.status(503).json({
             success: false,
-            message: "Database is not configured on the server. Please set MONGO_URI in the backend environment variables.",
+            message: "Database is not configured on the server. Please set MONGO_URI (or MONGODB_URI) in the backend environment variables.",
         });
     }
     try {
