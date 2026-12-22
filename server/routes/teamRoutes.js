@@ -2,62 +2,226 @@ const express = require("express");
 const router = express.Router();
 
 const Team = require("../models/Team");
+const User = require("../models/User");
 const { protect } = require("../middleware/authMiddleware");
-const {
-    createTeam,
-    getMyTeams,
-    getTeamDetails,
-    inviteUser,
-    getTeamInvitations,
-    getMyInvitations,
-    acceptInvitation,
-    removeMember,
-    changeMemberRole,
-    deleteTeam,
-} = require("../controllers/teamController");
+const { sendTeamInvite } = require("../services/emailService");
 
-// Resolve team from x-team-id header (or query/body) and verify membership
-const requireTeamMember = async (req, res, next) => {
+
+// GET MY TEAM
+router.get("/", protect, async (req, res) => {
     try {
-        const teamId = req.headers["x-team-id"] || req.query.teamId || req.body?.teamId;
-        if (!teamId) {
-            return res.status(400).json({ message: "x-team-id header is required" });
-        }
-        const team = await Team.findById(teamId);
+        const team = await Team.findOne({
+            "members.user": req.user.id,
+        })
+            .populate("owner", "name email")
+            .populate("members.user", "name email");
+
         if (!team) {
-            return res.status(404).json({ message: "Team not found" });
+            return res.json({ team: null });
         }
-        const member = team.members.find(
-            (m) => m.user.toString() === req.user._id.toString()
+
+        res.json({ team });
+    } catch (err) {
+        res.status(500).json({
+            message: "Failed to load team",
+        });
+    }
+});
+
+
+// CREATE TEAM
+router.post("/", protect, async (req, res) => {
+    try {
+        const { name } = req.body;
+
+        if (!name || !name.trim()) {
+            return res.status(400).json({
+                message: "Team name is required",
+            });
+        }
+
+        const existingTeam = await Team.findOne({
+            owner: req.user.id,
+        });
+
+        if (existingTeam) {
+            return res.status(400).json({
+                message: "You already own a team",
+            });
+        }
+
+        const team = await Team.create({
+            name: name.trim(),
+            owner: req.user.id,
+            members: [
+                {
+                    user: req.user.id,
+                    role: "owner",
+                },
+            ],
+        });
+
+        res.status(201).json({
+            message: "Team created",
+            team,
+        });
+    } catch (err) {
+        console.error(err);
+
+        res.status(500).json({
+            message: "Failed to create team",
+        });
+    }
+});
+
+
+// ADD MEMBER + SEND EMAIL
+router.post("/members", protect, async (req, res) => {
+    try {
+        const { email, role = "member" } = req.body;
+
+        const team = await Team.findOne({
+            owner: req.user.id,
+        }).populate("owner", "name email");
+
+        if (!team) {
+            return res.status(404).json({
+                message: "Team not found",
+            });
+        }
+
+        const user = await User.findOne({
+            email: email.toLowerCase(),
+        });
+
+        if (!user) {
+            return res.status(404).json({
+                message: "User not found. They must register first.",
+            });
+        }
+
+        const alreadyMember = team.members.some(
+            (member) =>
+                member.user.toString() === user._id.toString()
         );
-        if (!member) {
-            return res.status(403).json({ message: "You are not a member of this team" });
+
+        if (alreadyMember) {
+            return res.status(400).json({
+                message: "User is already a team member",
+            });
         }
-        req.team = team;
-        req.memberRole = member.role;
-        next();
-    } catch (error) {
-        return res.status(500).json({ message: "Failed to verify team membership" });
-    }
-};
 
-const requireTeamAdmin = (req, res, next) => {
-    if (!["owner", "admin"].includes(req.memberRole)) {
-        return res.status(403).json({ message: "Admin or owner role required" });
-    }
-    next();
-};
+        team.members.push({
+            user: user._id,
+            role,
+        });
 
-// Matches client/src/api/teamApi.js
-router.get("/", protect, getMyTeams);
-router.post("/", protect, createTeam);
-router.get("/current", protect, requireTeamMember, getTeamDetails);
-router.delete("/current", protect, requireTeamMember, requireTeamAdmin, deleteTeam);
-router.post("/invite", protect, requireTeamMember, requireTeamAdmin, inviteUser);
-router.get("/invitations", protect, requireTeamMember, requireTeamAdmin, getTeamInvitations);
-router.get("/invitations/me", protect, getMyInvitations);
-router.post("/invitations/accept", protect, acceptInvitation);
-router.delete("/members/:userId", protect, requireTeamMember, requireTeamAdmin, removeMember);
-router.patch("/members/:userId/role", protect, requireTeamMember, requireTeamAdmin, changeMemberRole);
+        await team.save();
+
+        const inviterName = team.owner?.name || "A Monitor X admin";
+        const dashboardLink = "https://client-omega-fawn-94.vercel.app";
+        await sendTeamInvite(user.email, inviterName, team.name, dashboardLink);
+
+        const updatedTeam = await Team.findById(team._id)
+            .populate("owner", "name email")
+            .populate("members.user", "name email");
+
+        res.json({
+            message: "Member added and email sent",
+            team: updatedTeam,
+        });
+    } catch (err) {
+        console.error(err);
+
+        res.status(500).json({
+            message: "Failed to add member",
+        });
+    }
+});
+
+
+// REMOVE MEMBER
+router.delete("/members/:userId", protect, async (req, res) => {
+    try {
+        const team = await Team.findOne({
+            owner: req.user.id,
+        });
+
+        if (!team) {
+            return res.status(404).json({
+                message: "Team not found",
+            });
+        }
+
+        if (req.params.userId === req.user.id) {
+            return res.status(400).json({
+                message: "Owner cannot remove themselves",
+            });
+        }
+
+        team.members = team.members.filter(
+            (member) =>
+                member.user.toString() !== req.params.userId
+        );
+
+        await team.save();
+
+        res.json({
+            message: "Member removed",
+        });
+    } catch (err) {
+        res.status(500).json({
+            message: "Failed to remove member",
+        });
+    }
+});
+
+
+// UPDATE MEMBER ROLE
+router.put("/members/:userId", protect, async (req, res) => {
+    try {
+        const { role } = req.body;
+
+        if (!["admin", "member"].includes(role)) {
+            return res.status(400).json({
+                message: "Invalid role",
+            });
+        }
+
+        const team = await Team.findOne({
+            owner: req.user.id,
+        });
+
+        if (!team) {
+            return res.status(404).json({
+                message: "Team not found",
+            });
+        }
+
+        const member = team.members.find(
+            (m) =>
+                m.user.toString() === req.params.userId
+        );
+
+        if (!member) {
+            return res.status(404).json({
+                message: "Member not found",
+            });
+        }
+
+        member.role = role;
+
+        await team.save();
+
+        res.json({
+            message: "Role updated",
+        });
+    } catch (err) {
+        res.status(500).json({
+            message: "Failed to update role",
+        });
+    }
+});
+
 
 module.exports = router;
